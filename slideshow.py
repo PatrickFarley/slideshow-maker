@@ -31,7 +31,18 @@ from PIL import Image, ImageDraw, ImageFont
 TRANSCRIPTION_API_VERSION = "2024-11-15"
 
 # Prompt prefix for each slide's illustration.
-IMAGE_PROMPT = "Generate an illustration of the following phrase: "
+IMAGE_PROMPT = "Generate an illustration of the recorded phrase below. Don't draw text in the image, except for simple labeling if necessary. Don't depict the speaker of the phrase, just the content of the phrase itself. Here's the phrase: "
+
+# Added after the phrase so the model knows what the recording is about
+# (e.g. "shell" in a talk about tortoises means a tortoise shell).
+CONTEXT_PROMPT = (
+    "\n\nFor context only, here is the surrounding transcript of the recording. "
+    "Use it to understand what the phrase refers to, but illustrate only the phrase above:\n"
+)
+
+# Most transcript characters sent as context with each image prompt. Short
+# recordings fit whole; for long ones, the phrases nearest the slide are used.
+CONTEXT_MAX_CHARS = 4000
 
 # OpenAI image model used when IMAGE_MODEL isn't set. Sunburst is the
 # detail-focused GPT Image 2.6 model; Flare is the faster sibling at the
@@ -91,19 +102,45 @@ def phrases_from_transcript(transcript):
     return phrases
 
 
-def generate_image(client, model, size, text, out_path):
+def transcript_context(phrases, index, max_chars=CONTEXT_MAX_CHARS):
+    """Return the transcript around phrase `index`, at most `max_chars` long.
+
+    Starts from the phrase itself and adds neighbors alternately before and
+    after it until the limit is reached, so the result is the whole
+    transcript when it fits and a window centered on the phrase when not.
+    """
+    texts = [text for _, text in phrases]
+    first, last = index, index  # inclusive window bounds
+    length = len(texts[index])
+    while first > 0 or last < len(texts) - 1:
+        grew = False
+        if first > 0 and length + len(texts[first - 1]) + 1 <= max_chars:
+            first -= 1
+            length += len(texts[first]) + 1
+            grew = True
+        if last < len(texts) - 1 and length + len(texts[last + 1]) + 1 <= max_chars:
+            last += 1
+            length += len(texts[last]) + 1
+            grew = True
+        if not grew:
+            break
+    return " ".join(texts[first : last + 1])
+
+
+def generate_image(client, model, size, text, context, out_path):
     """Generate an illustration of `text` and save it as a PNG.
 
-    GPT image models return base64 data rather than a URL. If OpenAI
+    `context` is the surrounding transcript, sent so the model can tell
+    what the phrase refers to. GPT image models return base64 data rather
+    than a URL. If OpenAI
     refuses the phrase on content grounds, save a plain slide with the
     phrase written on it so the video still lines up with the audio. Any
     other error (bad key, unknown model, ...) is raised, since it would
     fail every slide the same way.
     """
     try:
-        response = client.images.generate(
-            model=model, prompt=IMAGE_PROMPT + text, size=size, n=1
-        )
+        prompt = IMAGE_PROMPT + text + CONTEXT_PROMPT + context
+        response = client.images.generate(model=model, prompt=prompt, size=size, n=1)
     except BadRequestError as error:
         if error.code not in REFUSAL_CODES:
             raise
@@ -196,7 +233,8 @@ def main():
     for index, (start, text) in enumerate(phrases):
         print(f"[{index + 1}/{len(phrases)}] {start:7.2f}s  {text}")
         image_path = out_dir / f"slide_{index:02d}.png"
-        generate_image(client, image_model, image_size, text, image_path)
+        context = transcript_context(phrases, index)
+        generate_image(client, image_model, image_size, text, context, image_path)
         slides.append((start, image_path))
 
     # 3. Assemble the video.

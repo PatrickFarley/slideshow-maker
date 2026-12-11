@@ -9,7 +9,7 @@ See [`examples/tortoise/`](examples/tortoise/) for a finished video made from `a
 `slideshow.py` runs one pipeline:
 
 1. **Transcribe.** It uploads the audio file to Azure's [fast transcription API](https://learn.microsoft.com/azure/ai-services/speech-service/fast-transcription-create), which returns each spoken phrase with its start time.
-2. **Illustrate.** For each phrase it asks OpenAI's image API for a picture: "Generate an illustration of the following phrase: …" If OpenAI refuses a phrase on content grounds, that slide shows the phrase as text instead; any other error stops the run.
+2. **Illustrate.** For each phrase it asks OpenAI's image API for a picture of what the phrase describes, without text or the speaker. The prompt also includes the surrounding transcript, so a phrase like "shell size varies" in a talk about tortoises gets tortoise shells, not seashells. (Short recordings send the whole transcript; long ones send up to 4,000 characters around the phrase.) If OpenAI refuses a phrase on content grounds, that slide shows the phrase as text instead; any other error stops the run.
 3. **Assemble.** It shows each picture from the start of its phrase until the next phrase begins, adds the original audio, and writes an MP4 with MoviePy.
 
 ## Setup
