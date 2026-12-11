@@ -1,0 +1,17 @@
+# Credentials
+.env
+
+# Python / uv
+.venv/
+__pycache__/
+*.pyc
+
+# Generated slideshows
+output/
+movie/
+
+# Windows / editor clutter
+*.stackdump
+Thumbs.db
+.vscode/
+.idea/
