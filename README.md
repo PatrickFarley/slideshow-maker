@@ -2,7 +2,9 @@
 
 Turns a spoken audio recording into an illustrated slideshow video. Each spoken phrase becomes a slide with an AI-generated picture of what was said, and each slide stays on screen until the next phrase begins.
 
-See [`examples/tortoise/`](examples/tortoise/) for a finished video made from `audio/recording.wav`.
+![The six slides generated from the sample recording, a 35-second talk about Galápagos tortoises](examples/tortoise/slides.jpg)
+
+The slides above come from the 35-second sample recording, `audio/recording.wav`. Watch the finished video: [`examples/tortoise/tortoise.mp4`](examples/tortoise/tortoise.mp4).
 
 ## How it works
 
@@ -42,7 +44,9 @@ uv run slideshow.py audio/recording.wav
 
 Output goes to `output/<audio file name>/`: one `slide_NN.png` per phrase, `transcript.json` (the raw Azure response), and `<audio file name>.mp4`. Use `-o DIR` to pick another folder and `--locale` to override the language.
 
-Audio files can be up to 2 hours long and 300 MB (fast transcription's limits). Each phrase costs one image generation, so a long recording makes many API calls.
+Audio files can be up to 2 hours long and 300 MB (fast transcription's limits).
+
+Each phrase costs one image generation, and each image takes about a minute with the default model, one after another. The 35-second sample has 6 phrases and takes about 5 minutes; expect roughly 10 phrases per minute of speech. For faster drafts, set `IMAGE_MODEL=gpt-image-2.6-flare`.
 
 ## License
 
