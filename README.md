@@ -9,7 +9,7 @@ See [`examples/tortoise/`](examples/tortoise/) for a finished video made from `a
 `slideshow.py` runs one pipeline:
 
 1. **Transcribe.** It uploads the audio file to Azure's [fast transcription API](https://learn.microsoft.com/azure/ai-services/speech-service/fast-transcription-create), which returns each spoken phrase with its start time.
-2. **Illustrate.** For each phrase it asks OpenAI's image API for a picture: "Generate an illustration of the following phrase: …" If a request fails (for example, a content-policy refusal), that slide shows the phrase as text instead.
+2. **Illustrate.** For each phrase it asks OpenAI's image API for a picture: "Generate an illustration of the following phrase: …" If OpenAI refuses a phrase on content grounds, that slide shows the phrase as text instead; any other error stops the run.
 3. **Assemble.** It shows each picture from the start of its phrase until the next phrase begins, adds the original audio, and writes an MP4 with MoviePy.
 
 ## Setup
@@ -29,7 +29,7 @@ Then fill in `.env`:
 | `SPEECH_ENDPOINT` | yes      | Azure Speech endpoint, e.g. `https://eastus.api.cognitive.microsoft.com/` |
 | `OPENAI_API_KEY`  | yes      | OpenAI API key                                                       |
 | `SPEECH_LOCALE`   | no       | Spoken language (default `en-US`)                                    |
-| `IMAGE_MODEL`     | no       | OpenAI image model (default `chatgpt-image-latest`, which tracks OpenAI's newest model) |
+| `IMAGE_MODEL`     | no       | OpenAI image model (default `gpt-image-2.6-sunburst`; `gpt-image-2.6-flare` is faster at the same price) |
 | `IMAGE_SIZE`      | no       | Image size (default `1024x1024`)                                     |
 
 `.env` is gitignored. Variables already set in your environment take precedence over it.

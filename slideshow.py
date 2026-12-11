@@ -22,7 +22,7 @@ from pathlib import Path
 import requests
 from dotenv import load_dotenv
 from moviepy import AudioFileClip, ImageClip, concatenate_videoclips
-from openai import OpenAI
+from openai import BadRequestError, OpenAI
 from PIL import Image, ImageDraw, ImageFont
 
 # Azure fast transcription API version. Fast transcription takes the audio
@@ -32,6 +32,15 @@ TRANSCRIPTION_API_VERSION = "2024-11-15"
 
 # Prompt prefix for each slide's illustration.
 IMAGE_PROMPT = "Generate an illustration of the following phrase: "
+
+# OpenAI image model used when IMAGE_MODEL isn't set. Sunburst is the
+# detail-focused GPT Image 2.6 model; Flare is the faster sibling at the
+# same price.
+DEFAULT_IMAGE_MODEL = "gpt-image-2.6-sunburst"
+
+# Error codes OpenAI returns when it refuses a prompt on content grounds.
+# Only these fall back to a text slide; any other error stops the run.
+REFUSAL_CODES = {"moderation_blocked", "content_policy_violation"}
 
 
 def require_env(name):
@@ -85,18 +94,23 @@ def phrases_from_transcript(transcript):
 def generate_image(client, model, size, text, out_path):
     """Generate an illustration of `text` and save it as a PNG.
 
-    GPT image models return base64 data rather than a URL. If generation
-    fails (for example, a content-policy refusal), save a plain slide with
-    the phrase written on it so the video still lines up with the audio.
+    GPT image models return base64 data rather than a URL. If OpenAI
+    refuses the phrase on content grounds, save a plain slide with the
+    phrase written on it so the video still lines up with the audio. Any
+    other error (bad key, unknown model, ...) is raised, since it would
+    fail every slide the same way.
     """
     try:
         response = client.images.generate(
             model=model, prompt=IMAGE_PROMPT + text, size=size, n=1
         )
-        out_path.write_bytes(base64.b64decode(response.data[0].b64_json))
-    except Exception as error:
-        print(f"  Image generation failed, using a text slide instead: {error}")
+    except BadRequestError as error:
+        if error.code not in REFUSAL_CODES:
+            raise
+        print(f"  Image refused, using a text slide instead: {error.message}")
         write_text_slide(text, size, out_path)
+        return
+    out_path.write_bytes(base64.b64decode(response.data[0].b64_json))
 
 
 def write_text_slide(text, size, out_path):
@@ -158,7 +172,7 @@ def main():
     speech_endpoint = require_env("SPEECH_ENDPOINT")
     require_env("OPENAI_API_KEY")  # read by the OpenAI client itself
     locale = args.locale or os.environ.get("SPEECH_LOCALE") or "en-US"
-    image_model = os.environ.get("IMAGE_MODEL") or "chatgpt-image-latest"
+    image_model = os.environ.get("IMAGE_MODEL") or DEFAULT_IMAGE_MODEL
     image_size = os.environ.get("IMAGE_SIZE") or "1024x1024"
 
     if not args.audio.is_file():
@@ -176,6 +190,7 @@ def main():
     print(f"Found {len(phrases)} phrases.")
 
     # 2. One illustration per phrase.
+    print(f"Generating images with {image_model} ({image_size}) ...")
     client = OpenAI()
     slides = []
     for index, (start, text) in enumerate(phrases):
